@@ -53,6 +53,7 @@ func TestCLIWorkflow(t *testing.T) {
 		out, err := h.tryRun("logs", "local-clock")
 		return err == nil && strings.TrimSpace(out) != "", commandResult(out, err)
 	})
+	requireContains(t, h.run("logs", "local-clock"), "--- rses run started ")
 
 	meta := h.run("daemon", "meta")
 	for _, want := range []string{"protocol_version:", "build_id:", "pid:"} {

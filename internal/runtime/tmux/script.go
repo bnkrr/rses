@@ -4,6 +4,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/bnkrr/rses/internal/logstream"
 )
 
 func StatusScript(scope, window string) string {
@@ -23,8 +26,16 @@ func StartScript(plan Plan) string {
 		"tmux set-environment -t " + ShellQuote(plan.Scope) + " PATH \"$PATH\" 2>/dev/null || true",
 		"if " + plan.StatusScript + "; then exit 0; fi",
 		"tmux new-window -d -t " + ShellQuote(plan.Scope) + " -n " + ShellQuote(plan.Window) + " -- /bin/sh " + ShellQuotePath(plan.RunPath),
-		"(tmux pipe-pane -o -t " + ShellQuote(plan.Target) + " " + ShellQuote("cat >> "+ShellQuotePath(plan.LogPath)) + " || true)",
+		"(tmux pipe-pane -o -t " + ShellQuote(plan.Target) + " " + ShellQuote(logPipeCommand(plan.LogPath, time.Now())) + " || true)",
 	}, "\n")
+}
+
+func logPipeCommand(logPath string, startedAt time.Time) string {
+	quotedPath := ShellQuotePath(logPath)
+	marker := logstream.RunStartPrefix + startedAt.UTC().Format(time.RFC3339) + logstream.RunStartSuffix
+	return "if [ -s " + quotedPath + " ]; then printf '\\n' >> " + quotedPath + "; fi; " +
+		"echo " + ShellQuote(marker) + " >> " + quotedPath + "; " +
+		"cat >> " + quotedPath
 }
 
 func StopScript(scope, window string) string {

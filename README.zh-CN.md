@@ -284,6 +284,8 @@ Watch 只显示并操作启动时筛选出的 session，不会触碰未筛选出
 
 每次 snapshot 只读取当前选中 session 的最近日志，避免为同一 host 上的所有 session 传输日志。按 `r` 会强制刷新当前列表中的全部远端 host。
 
+日志区会标明当前 session 和来源。每次成功启动都会向持久日志写入 UTC 运行分隔标记；watch 只显示最新一次运行，而 `rses logs` 仍保留完整历史。常见日志级别会以颜色区分；设置 `NO_COLOR=1` 可关闭颜色。
+
 ## Provider：接入其他转发工具
 
 Provider 是在本机执行的外部程序。它把某种工具的参数转换为普通 `command.argv`，让 rses 可以像管理其他 session 一样管理它。Provider 只负责生成命令；backend、依赖、group、tag 和生命周期仍由 `rses.yaml` 控制。

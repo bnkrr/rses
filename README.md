@@ -284,6 +284,8 @@ Local status refreshes every second. When a remote session is selected, rses con
 
 Each snapshot fetches recent logs only for the selected session, avoiding log transfer for every session on the same host. Pressing `r` force-refreshes all remote hosts represented in the current list.
 
+The log pane labels the selected session and source. Each successful start adds a UTC run marker to the persistent log, and watch shows only the newest run while `rses logs` keeps the complete history. Common log levels are highlighted for scanning; set `NO_COLOR=1` to disable color.
+
 ## Providers
 
 A Provider is an external program executed locally. It translates tool-specific parameters into a normal `command.argv`, allowing rses to manage the result like any other session. A Provider only generates the command; backend, dependencies, group, tags, and lifecycle remain controlled by `rses.yaml`.

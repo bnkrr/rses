@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/bnkrr/rses/internal/daemon"
+	"github.com/bnkrr/rses/internal/logstream"
 	"github.com/bnkrr/rses/internal/session"
 )
 
@@ -44,6 +46,40 @@ func TestWrapLogContentPreservesOSC8LinkText(t *testing.T) {
 	want := "visible text\n"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestRenderLogContentColorsLevelsAndRunMarkers(t *testing.T) {
+	content := logstream.RunStartPrefix + "2026-09-30T02:00:00Z" + logstream.RunStartSuffix + "\n" +
+		"2026-09-30 INFO ready\nWARN retrying\nERROR failed\nDEBUG details\n"
+	got := renderLogContent(content, 120, true)
+	for _, want := range []string{
+		ansiCyan + logstream.RunStartPrefix,
+		ansiCyan + "INFO" + ansiReset,
+		ansiYellow + "WARN" + ansiReset,
+		ansiRed + "ERROR" + ansiReset,
+		ansiDim + "DEBUG" + ansiReset,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("rendered log missing %q: %q", want, got)
+		}
+	}
+}
+
+func TestRenderLogContentCanDisableColors(t *testing.T) {
+	content := "WARN retrying\n"
+	if got := renderLogContent(content, 80, false); got != content {
+		t.Fatalf("got %q, want %q", got, content)
+	}
+}
+
+func TestViewLabelsSelectedLog(t *testing.T) {
+	m := newModel("/tmp/project", []session.Spec{remoteSpec("remote-a", "h1")}, session.RuntimeOptions{})
+	m.colorLogs = false
+	m.width = 80
+	view := m.View()
+	if !strings.Contains(view, "LOG remote-a · remote:h1 · unknown") {
+		t.Fatalf("view missing selected log header: %q", view)
 	}
 }
 

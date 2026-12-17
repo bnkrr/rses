@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bnkrr/rses/internal/logstream"
 	tmuxrt "github.com/bnkrr/rses/internal/runtime/tmux"
 	"github.com/bnkrr/rses/internal/session"
 )
@@ -312,6 +313,19 @@ func TestParseWatchSnapshotOutputPreservesMarkerLinesInLog(t *testing.T) {
 	if !windows["one"] {
 		t.Fatalf("windows = %+v, want one", windows)
 	}
+	if log != want {
+		t.Fatalf("log = %q, want %q", log, want)
+	}
+}
+
+func TestParseWatchSnapshotOutputShowsOnlyLatestRun(t *testing.T) {
+	oldMarker := logstream.RunStartPrefix + "2026-09-30T01:00:00Z" + logstream.RunStartSuffix
+	latestMarker := logstream.RunStartPrefix + "2026-09-30T02:00:00Z" + logstream.RunStartSuffix
+	out := watchFrame(watchWindowsMarker) + "one\n" + watchFrame(watchLogMarker) +
+		oldMarker + "\nold\n\n" + latestMarker + "\nlatest\n"
+
+	_, log := parseWatchSnapshotOutput(out)
+	want := latestMarker + "\nlatest\n"
 	if log != want {
 		t.Fatalf("log = %q, want %q", log, want)
 	}

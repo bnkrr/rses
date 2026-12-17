@@ -5,6 +5,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Watch labels the selected log source, highlights common log levels, and shows
+  only the newest run after an automatically timestamped start marker. Full log
+  history remains available through `rses logs`, and `NO_COLOR` disables color.
+
 ### Fixed
 
 - Watch snapshots no longer require writable temporary storage on the target

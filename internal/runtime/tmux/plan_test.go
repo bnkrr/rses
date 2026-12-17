@@ -3,9 +3,20 @@ package tmux
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bnkrr/rses/internal/session"
 )
+
+func TestLogPipeCommandAvoidsTmuxStrftimeExpansion(t *testing.T) {
+	command := logPipeCommand("/tmp/output.log", time.Date(2026, 9, 30, 2, 0, 0, 0, time.UTC))
+	if strings.Contains(command, "%") {
+		t.Fatalf("pipe command contains %% and may be expanded by tmux: %s", command)
+	}
+	if !strings.Contains(command, "--- rses run started 2026-09-30T02:00:00Z ---") {
+		t.Fatalf("pipe command missing run marker: %s", command)
+	}
+}
 
 func TestNewPlanRendersInspectableScripts(t *testing.T) {
 	spec := session.Spec{
@@ -45,6 +56,8 @@ func TestNewPlanRendersInspectableScripts(t *testing.T) {
 	}
 	for _, want := range []string{
 		"cat > $HOME/'.local/state/rses/scopes/",
+		"--- rses run started ",
+		"Z ---",
 		"tmux new-session -d -s 'rses-",
 		"tmux new-window -d -t 'rses-",
 		"tail -n 25",

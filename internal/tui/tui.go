@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"github.com/bnkrr/rses/internal/daemon"
+	"github.com/bnkrr/rses/internal/logstream"
 	"github.com/bnkrr/rses/internal/session"
 	"github.com/bnkrr/rses/internal/tablefmt"
 )
@@ -54,6 +56,7 @@ type model struct {
 	includeConfigured bool
 	runtime           session.RuntimeOptions
 	ticks             int
+	colorLogs         bool
 }
 
 func Run(projectDir string, all []session.Spec, selected []session.Spec, runtime session.RuntimeOptions) error {
@@ -71,6 +74,7 @@ func newModel(projectDir string, selected []session.Spec, runtime session.Runtim
 		logView:           viewport.New(80, 20),
 		includeConfigured: projectDir != "",
 		runtime:           runtime,
+		colorLogs:         logColorEnabled(),
 	}
 	for _, spec := range selected {
 		m.items = append(m.items, watchItem{
@@ -98,7 +102,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.logView.Width = max(20, msg.Width)
-		m.logView.Height = max(5, msg.Height-len(m.items)-6)
+		m.logView.Height = max(5, msg.Height-len(m.items)-7)
 		m.showSelectedLog()
 		return m, nil
 	case initialRefreshMsg:
@@ -188,6 +192,8 @@ func (m model) View() string {
 	} else {
 		b.WriteString("\n")
 	}
+	b.WriteString(m.logHeader())
+	b.WriteString("\n")
 	b.WriteString(strings.Repeat("-", max(20, m.width)))
 	b.WriteString("\n")
 	b.WriteString(m.logView.View())
@@ -415,8 +421,28 @@ func (m *model) showSelectedLog() {
 	if content == "" && item.logLoading {
 		content = "updating...\n"
 	}
-	m.logView.SetContent(wrapLogContent(content, m.logView.Width))
+	m.logView.SetContent(renderLogContent(content, m.logView.Width, m.colorLogs))
 	m.logView.GotoBottom()
+}
+
+func (m model) logHeader() string {
+	item := m.selectedItem()
+	if item.spec.Name == "" {
+		return "LOG"
+	}
+	source := "local"
+	if item.spec.IsRemote() {
+		source = "remote:" + item.spec.Host
+	}
+	state := string(item.status.State)
+	if state == "" {
+		state = string(session.StateUnknown)
+	}
+	header := tablefmt.Truncate(fmt.Sprintf("LOG %s · %s · %s", item.spec.Name, source, state), max(20, m.width))
+	if !m.colorLogs {
+		return header
+	}
+	return ansiCyan + header + ansiReset
 }
 
 func (m *model) advanceSpinners() {
@@ -509,8 +535,16 @@ func (m *model) upsertStatus(status session.Status) {
 }
 
 func wrapLogContent(content string, width int) string {
+	return renderLogContent(content, width, false)
+}
+
+func renderLogContent(content string, width int, color bool) string {
 	if width <= 0 || content == "" {
-		return sanitizeLogContent(content)
+		content = sanitizeLogContent(content)
+		if color {
+			return colorizeLogContent(content)
+		}
+		return content
 	}
 
 	content = sanitizeLogContent(content)
@@ -523,12 +557,95 @@ func wrapLogContent(content string, width int) string {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString(wrapLogLine(line, width))
+		wrapped := wrapLogLine(line, width)
+		if color {
+			wrapped = colorizeLogContent(wrapped)
+		}
+		b.WriteString(wrapped)
 	}
 	if strings.HasSuffix(content, "\n") {
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+const (
+	ansiReset  = "\x1b[0m"
+	ansiRed    = "\x1b[1;31m"
+	ansiYellow = "\x1b[1;33m"
+	ansiCyan   = "\x1b[36m"
+	ansiDim    = "\x1b[2m"
+)
+
+type levelStyle struct {
+	name  string
+	color string
+}
+
+var levelStyles = []levelStyle{
+	{name: "WARNING", color: ansiYellow},
+	{name: "ERROR", color: ansiRed},
+	{name: "FATAL", color: ansiRed},
+	{name: "PANIC", color: ansiRed},
+	{name: "TRACE", color: ansiDim},
+	{name: "DEBUG", color: ansiDim},
+	{name: "WARN", color: ansiYellow},
+	{name: "INFO", color: ansiCyan},
+}
+
+func colorizeLogContent(content string) string {
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		lines[i] = colorizeLogLine(line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func colorizeLogLine(line string) string {
+	if logstream.IsRunStart(line) {
+		return ansiCyan + line + ansiReset
+	}
+	start, end, color := logLevelSpan(line)
+	if start < 0 {
+		return line
+	}
+	return line[:start] + color + line[start:end] + ansiReset + line[end:]
+}
+
+func logLevelSpan(line string) (int, int, string) {
+	limit := len(line)
+	if limit > 64 {
+		limit = 64
+	}
+	for start := 0; start < limit; start++ {
+		if start > 0 && !logLevelBoundary(line[start-1]) {
+			continue
+		}
+		for _, style := range levelStyles {
+			end := start + len(style.name)
+			if end > len(line) || end > limit || !strings.EqualFold(line[start:end], style.name) {
+				continue
+			}
+			if end < len(line) && !logLevelBoundary(line[end]) {
+				continue
+			}
+			return start, end, style.color
+		}
+	}
+	return -1, -1, ""
+}
+
+func logLevelBoundary(value byte) bool {
+	switch value {
+	case ' ', '\t', '[', ']', '(', ')', '{', '}', ':', '|':
+		return true
+	default:
+		return false
+	}
+}
+
+func logColorEnabled() bool {
+	return os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 }
 
 func sanitizeLogContent(content string) string {

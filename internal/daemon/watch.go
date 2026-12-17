@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bnkrr/rses/internal/logstream"
 	"github.com/bnkrr/rses/internal/runtime/tmux"
 	"github.com/bnkrr/rses/internal/session"
 )
@@ -253,7 +254,7 @@ func parseWatchSnapshotOutput(out string) (map[string]bool, string) {
 		}
 	}
 	logStart := windowsStart + logOffset + len(logFrame)
-	return windows, out[logStart:]
+	return windows, logstream.LatestRun(out[logStart:])
 }
 
 func watchFrame(marker string) string {
